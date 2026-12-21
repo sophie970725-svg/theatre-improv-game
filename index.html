@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>即興小劇場：舞台大冒險</title>
+<style>
+  :root {
+    --bg: #1b1030; --panel: #2a1a4a; --accent: #ffc83d; --text: #f6f0ff;
+    --muted: #b9a9d9; --good: #5ee3a1; --bad: #ff7a8a;
+    --c0: #ff6b6b; --c1: #4dabf7; --c2: #69db7c; --c3: #ffd43b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    background: radial-gradient(circle at top, #3a2166, var(--bg)); color: var(--text);
+    min-height: 100vh; display: flex; justify-content: center; padding: 16px;
+  }
+  .wrap { width: 100%; max-width: 760px; }
+  h1 { text-align: center; color: var(--accent); margin: 8px 0 4px; letter-spacing: 2px; }
+  .sub { text-align: center; color: var(--muted); margin-bottom: 16px; }
+  .panel { background: var(--panel); border-radius: 16px; padding: 18px; margin-bottom: 14px; box-shadow: 0 6px 20px #0006; }
+  label { display: block; margin: 10px 0 4px; color: var(--muted); }
+  input, select {
+    width: 100%; padding: 10px 12px; border-radius: 10px; border: 2px solid #4b3580;
+    background: #1b1030; color: var(--text); font-size: 16px;
+  }
+  button {
+    cursor: pointer; border: 0; border-radius: 12px; padding: 12px 20px; font-size: 17px; font-weight: 700;
+    background: var(--accent); color: #2a1a00; transition: transform .1s, opacity .2s;
+  }
+  button:hover:not(:disabled) { transform: translateY(-1px); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.secondary { background: #4b3580; color: var(--text); }
+  button.good { background: var(--good); color: #05301c; }
+  button.bad { background: var(--bad); color: #3a0510; }
+  .hidden { display: none !important; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .row > * { flex: 1; }
+  .board { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .cell {
+    position: relative; min-height: 70px; border-radius: 10px; padding: 4px;
+    background: #3b2766; font-size: 12px; text-align: center; display: flex;
+    flex-direction: column; justify-content: space-between; align-items: center;
+  }
+  .cell .no { color: var(--muted); font-size: 11px; align-self: flex-start; }
+  .cell.star { background: #5a4710; } .cell.fail { background: #5a1b2a; }
+  .cell.end { background: #14573a; } .cell.start { background: #174a66; }
+  .tokens { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; }
+  .token {
+    width: 20px; height: 20px; border-radius: 50%; border: 2px solid #fff;
+    font-size: 11px; line-height: 16px; color: #111; font-weight: 800;
+  }
+  .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+  .pcard { background: #3b2766; border-radius: 12px; padding: 10px; border: 3px solid transparent; }
+  .pcard.active { border-color: var(--accent); }
+  .pcard .nm { font-weight: 800; }
+  .pcard .st { color: var(--accent); font-size: 20px; }
+  .dice { font-size: 56px; text-align: center; margin: 4px 0; }
+  .card {
+    background: #fff7dc; color: #2a1a00; border-radius: 16px; padding: 16px; text-align: center;
+    border: 4px dashed #d99a00; margin-bottom: 12px;
+  }
+  .card .type { font-weight: 800; color: #b36b00; }
+  .card .content { font-size: 24px; font-weight: 800; margin: 8px 0; }
+  #log { max-height: 180px; overflow-y: auto; color: var(--muted); font-size: 14px; line-height: 1.7; }
+  #error { color: var(--bad); text-align: center; min-height: 22px; }
+  .winner { text-align: center; font-size: 28px; color: var(--accent); margin: 10px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎭 即興小劇場：舞台大冒險</h1>
+  <div class="sub">抽卡、表演、衝向終點！</div>
+  <div id="error"></div>
+
+  <!-- 設定畫面 -->
+  <div id="setup" class="panel">
+    <label for="count">玩家人數（2～4人）</label>
+    <select id="count">
+      <option value="2">2 人</option><option value="3">3 人</option><option value="4">4 人</option>
+    </select>
+    <div id="names"></div>
+    <br>
+    <button id="startBtn" style="width:100%">開始遊戲</button>
+  </div>
+
+  <!-- 遊戲畫面 -->
+  <div id="game" class="hidden">
+    <div class="panel"><div class="board" id="board"></div></div>
+    <div class="panel"><div class="players" id="players"></div></div>
+
+    <div class="panel">
+      <div id="turn" style="text-align:center;font-size:20px;font-weight:800"></div>
+      <div class="dice" id="dice">🎲</div>
+      <div id="cardBox" class="hidden">
+        <div class="card">
+          <div class="type" id="cardType"></div>
+          <div class="content" id="cardContent"></div>
+          <div id="cardTask"></div>
+        </div>
+        <div class="row">
+          <button class="good" id="doneBtn">✅ 完成表演（+2⭐）</button>
+          <button class="bad" id="failBtn">❌ 沒完成</button>
+        </div>
+      </div>
+      <button id="rollBtn" style="width:100%">擲骰子</button>
+    </div>
+
+    <div class="panel"><div id="log"></div></div>
+  </div>
+
+  <!-- 結果畫面 -->
+  <div id="result" class="panel hidden">
+    <h2 style="text-align:center">遊戲結束！</h2>
+    <div class="winner" id="winner"></div>
+    <div id="finalScores" class="players"></div>
+    <br>
+    <button id="againBtn" style="width:100%">再玩一次</button>
+  </div>
+</div>
+
+<script>
+const COLORS = ["var(--c0)", "var(--c1)", "var(--c2)", "var(--c3)"];
+const $ = (id) => document.getElementById(id);
+const DICE = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+let gameId = localStorage.getItem("improv_game_id");
+
+function showError(msg) { $("error").textContent = msg || ""; }
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+  };
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "發生錯誤，請稍後再試。");
+  return data;
+}
+
+function buildNameInputs() {
+  const n = +$("count").value;
+  const old = [...document.querySelectorAll(".pname")].map((i) => i.value);
+  $("names").innerHTML = "";
+  for (let i = 0; i < n; i++) {
+    $("names").insertAdjacentHTML("beforeend",
+      `<label>第${i + 1}位玩家姓名</label><input class="pname" maxlength="12" placeholder="玩家${i + 1}" value="${old[i] || ""}">`);
+  }
+}
+
+function cellClass(s) {
+  return { "星星獎勵": "star", "失誤": "fail", "終點": "end", "起點": "start" }[s] || "";
+}
+
+function render(state) {
+  $("setup").classList.add("hidden");
+  const over = state.over;
+  $("game").classList.toggle("hidden", over);
+  $("result").classList.toggle("hidden", !over);
+
+  // 棋盤
+  $("board").innerHTML = state.board.map((space, i) => {
+    const tokens = state.players.map((p, pi) => ({ p, pi }))
+      .filter(({ p }) => Math.max(p.position, 1) === i + 1 && (p.position > 0 || i === 0))
+      .map(({ pi }) => `<span class="token" style="background:${COLORS[pi]}">${pi + 1}</span>`).join("");
+    return `<div class="cell ${cellClass(space)}"><span class="no">${i + 1}</span><span>${space}</span><div class="tokens">${tokens}</div></div>`;
+  }).join("");
+
+  // 玩家
+  const playerHtml = (p, i, active) => `
+    <div class="pcard ${active ? "active" : ""}" style="border-left:8px solid ${COLORS[i]}">
+      <div class="nm">${i + 1}. ${esc(p.name)}</div>
+      <div class="st">${p.score} ⭐</div>
+      <div style="color:var(--muted);font-size:13px">第 ${p.position} 格</div>
+    </div>`;
+  $("players").innerHTML = state.players.map((p, i) => playerHtml(p, i, i === state.current && !over)).join("");
+
+  if (over) {
+    $("winner").textContent = `🏆 最佳演員：${state.winner}`;
+    $("finalScores").innerHTML = state.players.map((p, i) => playerHtml(p, i, p.name === state.winner)).join("");
+    return;
+  }
+
+  const cur = state.players[state.current];
+  $("turn").textContent = `輪到 ${cur.name} 了！`;
+  $("dice").textContent = state.last_roll ? DICE[state.last_roll] : "🎲";
+
+  const pending = state.pending;
+  $("cardBox").classList.toggle("hidden", !pending);
+  $("rollBtn").classList.toggle("hidden", !!pending);
+  if (pending) {
+    $("cardType").textContent = `★ 抽到的${pending.card_type} ★`;
+    $("cardContent").textContent = pending.content;
+    $("cardTask").textContent = `任務：${pending.instruction}`;
+  }
+  $("log").innerHTML = state.log.map((l) => `<div>${esc(l)}</div>`).join("");
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+async function act(fn) {
+  showError("");
+  document.querySelectorAll("button").forEach((b) => (b.disabled = true));
+  try {
+    render(await fn());
+  } catch (e) {
+    showError(e.message);
+  } finally {
+    document.querySelectorAll("button").forEach((b) => (b.disabled = false));
+  }
+}
+
+async function start() {
+  const names = [...document.querySelectorAll(".pname")].map((i, k) => i.value.trim() || `玩家${k + 1}`);
+  await act(async () => {
+    const s = await api("/api/start", { names });
+    gameId = s.game_id;
+    localStorage.setItem("improv_game_id", gameId);
+    return s;
+  });
+}
+
+function backToSetup() {
+  localStorage.removeItem("improv_game_id");
+  gameId = null;
+  $("game").classList.add("hidden");
+  $("result").classList.add("hidden");
+  $("setup").classList.remove("hidden");
+}
+
+$("count").addEventListener("change", buildNameInputs);
+$("startBtn").addEventListener("click", start);
+$("rollBtn").addEventListener("click", () => act(() => api("/api/roll", { game_id: gameId })));
+$("doneBtn").addEventListener("click", () => act(() => api("/api/perform", { game_id: gameId, completed: true })));
+$("failBtn").addEventListener("click", () => act(() => api("/api/perform", { game_id: gameId, completed: false })));
+$("againBtn").addEventListener("click", backToSetup);
+
+buildNameInputs();
+if (gameId) {
+  api("/api/state/" + gameId).then(render).catch(backToSetup); // 重新整理後接續遊戲
+}
+</script>
+</body>
+</html>

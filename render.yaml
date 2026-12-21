@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: improv-theater-adventure
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # 遊戲狀態存在記憶體，所以只能用 1 個 worker（用 threads 處理同時連線）
+    startCommand: gunicorn app:app --workers 1 --threads 4 --bind 0.0.0.0:$PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.3
